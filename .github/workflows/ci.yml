@@ -1,0 +1,20 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build and test (unit + Testcontainers integration)
+        run: mvn -B verify
+      - name: Lint Helm chart
+        uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/online-charging-service
