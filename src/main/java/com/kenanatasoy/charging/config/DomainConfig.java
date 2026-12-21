@@ -11,6 +11,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.util.List;
 
 /** Wires the framework-free domain service and wraps it in a transaction boundary. */
 @Configuration
@@ -23,8 +24,10 @@ public class DomainConfig {
 
     @Bean
     CreditControlUseCase creditControlUseCase(AccountRepository accounts, SessionRepository sessions,
-                                              UsageEventPublisher events, Clock clock,
+                                              List<UsageEventPublisher> publishers, Clock clock,
                                               PlatformTransactionManager txManager) {
+        // Fan out every domain event to all outbound publishers (Kafka + live in-memory feed).
+        UsageEventPublisher events = event -> publishers.forEach(p -> p.publish(event));
         CreditControlService service = new CreditControlService(accounts, sessions, events, clock);
         return new TransactionalCreditControl(service, new TransactionTemplate(txManager));
     }
