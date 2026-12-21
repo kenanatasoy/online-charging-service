@@ -1,0 +1,24 @@
+# PostgreSQL + Kafka (sync wave 0). Argo CD does not wait for child-app health by default,
+# so the service relies on its startup probe and restart policy until these are ready.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: charging-dependencies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/kenanatasoy/online-charging-service.git
+    targetRevision: main
+    path: deploy/k8s/dependencies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: charging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
