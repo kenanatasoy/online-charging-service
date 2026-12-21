@@ -9,5 +9,5 @@ WORKDIR /app
 RUN useradd --system --uid 1001 app
 COPY --from=build /app/target/online-charging-service-*.jar app.jar
 USER 1001
-EXPOSE 8080
+EXPOSE 8080 9090
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
