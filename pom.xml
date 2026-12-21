@@ -22,6 +22,8 @@
     <grpc.version>1.63.0</grpc.version>
     <protobuf.version>3.25.3</protobuf.version>
     <grpc-spring.version>3.1.0.RELEASE</grpc-spring.version>
+    <!-- 1.21.4+: works with Docker Engine 29 (minimum API 1.44) used on GitHub runners -->
+    <testcontainers.version>1.21.4</testcontainers.version>
   </properties>
 
   <dependencies>
