@@ -3,8 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+
 jobs:
   build:
+    name: Build and test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,8 +15,42 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Build and test (unit + Testcontainers integration)
+      - name: Unit tests + Testcontainers integration tests (REST, gRPC, WebSocket, PostgreSQL, Kafka)
         run: mvn -B verify
-      - name: Lint Helm chart
-        uses: azure/setup-helm@v4
-      - run: helm lint deploy/helm/online-charging-service
+
+  manifests:
+    name: Helm, Kubernetes and Argo CD manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+      - name: Lint and validate
+        run: |
+          CHART=deploy/helm/online-charging-service
+          helm lint "$CHART"
+          helm lint "$CHART" -f "$CHART/values-local.yaml"
+          helm template ocs "$CHART" | kubeconform -strict -summary
+          helm template ocs "$CHART" -f "$CHART/values-local.yaml" | kubeconform -strict -summary
+          kubeconform -strict -summary deploy/k8s/dependencies/postgres.yaml deploy/k8s/dependencies/kafka.yaml
+          kubeconform -strict -summary -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            deploy/argocd/apps
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform/local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate

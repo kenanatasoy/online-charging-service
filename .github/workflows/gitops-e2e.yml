@@ -1,0 +1,57 @@
+# Provisions the full local environment on a CI runner and checks it end to end:
+# Terraform -> kind cluster -> Argo CD -> app of apps synced from this repo -> REST + gRPC smoke test.
+name: GitOps end-to-end
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: gitops-e2e
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+          terraform_wrapper: false
+      - name: Install kind and grpcurl
+        run: |
+          curl -sSLo kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+          chmod +x kind && sudo mv kind /usr/local/bin/
+          curl -sSL https://github.com/fullstorydev/grpcurl/releases/download/v1.9.1/grpcurl_1.9.1_linux_x86_64.tar.gz | tar xz grpcurl
+          sudo mv grpcurl /usr/local/bin/
+      - name: terraform apply
+        working-directory: infra/terraform/local
+        run: |
+          terraform init -input=false
+          terraform apply -auto-approve -input=false -var "git_revision=${GITHUB_SHA}"
+      - name: Wait for Argo CD to sync and the service to become ready
+        run: |
+          kubectl config use-context kind-charging
+          for i in $(seq 1 60); do
+            kubectl -n argocd get applications 2>/dev/null || true
+            if kubectl -n charging rollout status deploy/online-charging-service --timeout=10s 2>/dev/null; then exit 0; fi
+            sleep 10
+          done
+          kubectl -n charging get pods -o wide
+          kubectl -n charging describe pods
+          kubectl -n charging logs deploy/online-charging-service --tail=200 || true
+          exit 1
+      - name: Smoke test over REST and gRPC
+        run: |
+          curl -fsS -X POST localhost:8080/api/v1/sessions -H 'Content-Type: application/json' \
+            -d '{"sessionId":"e2e-1","accountId":"905551112233","requestedUnits":100}'
+          grpcurl -plaintext localhost:9090 list
+          grpcurl -plaintext -d '{"session_id":"e2e-1","used_units":40}' localhost:9090 charging.v1.CreditControl/Terminate
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n argocd get applications -o wide || true
+          kubectl -n argocd describe applications || true
+          kubectl get pods -A || true
