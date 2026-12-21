@@ -20,17 +20,26 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
-            - containerPort: {{ .Values.service.port }}
+            - name: http
+              containerPort: {{ .Values.service.port }}
+            - name: grpc
+              containerPort: {{ .Values.service.grpcPort }}
           env:
             {{- range $k, $v := .Values.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
+            - name: GRPC_PORT
+              value: {{ .Values.service.grpcPort | quote }}
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef: { name: {{ .Values.dbPasswordSecret }}, key: DB_PASSWORD }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 30
           readinessProbe:
-            httpGet: { path: /actuator/health/readiness, port: {{ .Values.service.port }} }
+            httpGet: { path: /actuator/health/readiness, port: http }
           livenessProbe:
-            httpGet: { path: /actuator/health/liveness, port: {{ .Values.service.port }} }
+            httpGet: { path: /actuator/health/liveness, port: http }
           resources: {{- toYaml .Values.resources | nindent 12 }}
