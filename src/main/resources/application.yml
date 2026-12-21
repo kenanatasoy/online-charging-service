@@ -19,6 +19,15 @@ spring:
 charging:
   topics:
     usage-events: charging.usage-events
+  websocket:
+    # Comma-separated origin patterns allowed to open /ws/usage (tighten in production).
+    allowed-origins: ${WS_ALLOWED_ORIGINS:*}
+
+grpc:
+  server:
+    port: ${GRPC_PORT:9090}
+    # Lets grpcurl / Postman discover the API without the .proto file.
+    reflection-service-enabled: true
 
 management:
   endpoints:
